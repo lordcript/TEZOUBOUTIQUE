@@ -7,9 +7,11 @@ use App\Http\Controllers\ChatController;
 use Illuminate\Support\Facades\Route;
 
 // Connexion unifiée Client & Admin (même lien d'accès)
+Route::get('/auth/setup-status', [AuthController::class, 'setupStatus']);
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/claim-admin', [AuthController::class, 'claimAdmin']);
+Route::get('/auth/me', [AuthController::class, 'me'])->middleware('auth:api');
 
 // Catalogue public & commentaires
 Route::get('/products', [ProductController::class, 'index']);

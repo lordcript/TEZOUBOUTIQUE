@@ -10,9 +10,16 @@ class ChatController extends Controller
 {
     public function myThread(Request $request): JsonResponse
     {
-        $threadId = auth()->check()
-            ? 'user-' . auth()->id()
-            : 'visitor-' . $request->query('visitorId', '');
+        $user = auth('api')->user();
+        $visitorId = trim((string) $request->query('visitorId', ''));
+
+        if ($user) {
+            $threadId = 'user-' . $user->id;
+        } elseif ($visitorId !== '') {
+            $threadId = 'visitor-' . substr($visitorId, 0, 80);
+        } else {
+            return response()->json(['threadId' => '', 'messages' => []]);
+        }
 
         $messages = DB::table('messages')->where('thread_id', $threadId)->orderBy('id')->get();
         return response()->json(compact('threadId', 'messages'));
@@ -21,32 +28,49 @@ class ChatController extends Controller
     public function sendMessage(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'visitorId' => ['nullable', 'string'],
+            'visitorId' => ['nullable', 'string', 'max:80'],
             'senderName' => ['nullable', 'string', 'max:60'],
-            'senderEmail' => ['nullable', 'email'],
+            'senderEmail' => ['nullable', 'email', 'max:100'],
             'content' => ['required', 'string', 'max:1200'],
         ]);
 
-        $threadId = auth()->check() ? 'user-' . auth()->id() : 'visitor-' . $data['visitorId'];
-        $senderName = auth()->check() ? auth()->user()->name : ($data['senderName'] ?: 'Visiteur TezoBoutique');
+        $user = auth('api')->user();
+        $visitorId = trim((string) ($data['visitorId'] ?? ''));
 
-        DB::table('chat_threads')->updateOrInsert(
-            ['id' => $threadId],
-            [
+        if (!$user && $visitorId === '') {
+            return response()->json(['error' => 'Identifiant de session visiteur manquant.'], 400);
+        }
+
+        $threadId = $user ? 'user-' . $user->id : 'visitor-' . $visitorId;
+        $senderName = $user ? $user->name : (trim((string) ($data['senderName'] ?? '')) ?: 'Visiteur TezoBoutique');
+        $senderEmail = $user ? $user->email : trim((string) ($data['senderEmail'] ?? ''));
+
+        $existing = DB::table('chat_threads')->where('id', $threadId)->first();
+        if (!$existing) {
+            DB::table('chat_threads')->insert([
+                'id' => $threadId,
                 'participant_name' => $senderName,
-                'participant_email' => auth()->check() ? auth()->user()->email : ($data['senderEmail'] ?? ''),
-                'user_id' => auth()->id(),
-                'is_registered' => auth()->check(),
+                'participant_email' => $senderEmail,
+                'user_id' => $user?->id,
+                'is_registered' => (bool) $user,
+                'unread_admin' => 1,
                 'last_message_at' => now(),
-            ]
-        );
-        DB::table('chat_threads')->where('id', $threadId)->increment('unread_admin');
+            ]);
+        } else {
+            DB::table('chat_threads')->where('id', $threadId)->update([
+                'participant_name' => $senderName,
+                'participant_email' => $senderEmail !== '' ? $senderEmail : $existing->participant_email,
+                'last_message_at' => now(),
+            ]);
+            DB::table('chat_threads')->where('id', $threadId)->increment('unread_admin');
+        }
 
         $msgId = DB::table('messages')->insertGetId([
             'thread_id' => $threadId,
-            'sender_role' => auth()->check() ? 'client' : 'visitor',
+            'sender_role' => $user ? 'client' : 'visitor',
             'sender_name' => $senderName,
             'content' => $data['content'],
+            'is_read' => false,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -56,12 +80,30 @@ class ChatController extends Controller
 
     public function threads(): JsonResponse
     {
-        return response()->json(['threads' => DB::table('chat_threads')->orderByDesc('last_message_at')->get()]);
+        $threads = DB::table('chat_threads as t')
+            ->select('t.*')
+            ->selectSub(
+                DB::table('messages as m')
+                    ->select('m.content')
+                    ->whereColumn('m.thread_id', 't.id')
+                    ->orderByDesc('m.id')
+                    ->limit(1),
+                'last_message'
+            )
+            ->orderByDesc('t.last_message_at')
+            ->get();
+
+        return response()->json(['threads' => $threads]);
     }
 
     public function threadMessages(string $threadId): JsonResponse
     {
         DB::table('chat_threads')->where('id', $threadId)->update(['unread_admin' => 0]);
+        DB::table('messages')
+            ->where('thread_id', $threadId)
+            ->where('sender_role', '!=', 'admin')
+            ->update(['is_read' => true]);
+
         $messages = DB::table('messages')->where('thread_id', $threadId)->orderBy('id')->get();
         return response()->json(compact('messages'));
     }
@@ -69,12 +111,16 @@ class ChatController extends Controller
     public function reply(Request $request, string $threadId): JsonResponse
     {
         $data = $request->validate(['content' => ['required', 'string', 'max:1200']]);
-        DB::table('chat_threads')->where('id', $threadId)->update(['last_message_at' => now(), 'unread_admin' => 0]);
+        DB::table('chat_threads')->where('id', $threadId)->update([
+            'last_message_at' => now(),
+            'unread_admin' => 0,
+        ]);
 
+        $admin = auth('api')->user();
         $msgId = DB::table('messages')->insertGetId([
             'thread_id' => $threadId,
             'sender_role' => 'admin',
-            'sender_name' => auth()->user()->name ?? 'TezoBoutique',
+            'sender_name' => $admin?->name ?? 'TezoBoutique',
             'content' => $data['content'],
             'is_read' => true,
             'created_at' => now(),

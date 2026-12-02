@@ -1,17 +1,31 @@
-# TezoBoutique — Environnement Laravel 11 & Composer (`tezouB`)
+# TezoBoutique — Déploiement Vercel + Neon PostgreSQL (`tezouB`)
 
-Ce dossier contient l'architecture complète Laravel 11 + Composer configurée pour la base de données `tezouB`, l'authentification JWT (`tymon/jwt-auth`), le hachage robuste (`Hash::make`), et le temps réel (`laravel/reverb`).
+Ce dossier contient l'architecture Laravel 11 + Composer prête pour un déploiement sur **Vercel** avec une base **Neon (PostgreSQL)** nommée `tezouB`.
 
-## Installation locale PHP / Composer
+## Variables d'environnement à configurer sur Vercel
+
+Dans **Vercel → Settings → Environment Variables**, renseignez :
+
+- `APP_KEY` (généré via `php artisan key:generate --show`)
+- `APP_URL` (votre URL Vercel, ex. `https://tezoboutique.vercel.app`)
+- `DB_CONNECTION=pgsql`
+- `DB_URL` ou `DATABASE_URL` (chaîne de connexion **Pooled** fournie par Neon avec `?sslmode=require`)
+- `DB_DATABASE=tezouB`
+- `DB_SSLMODE=require`
+- `JWT_SECRET` (généré via `php artisan jwt:secret --show` ou clé aléatoire 64 caractères)
+- `ADMIN_NAME` (`Anne-Marie Tezou`)
+- `ADMIN_EMAIL` (votre e-mail administrateur)
+- `ADMIN_PASSWORD` (votre mot de passe administrateur)
+
+## Initialisation de la base Neon (`tezouB`)
 
 ```bash
 cd laravel-tezouboutique
-composer install
+composer install --no-dev --optimize-autoloader
 cp .env.example .env
-php artisan key:generate
-php artisan jwt:secret
-# Configurer DB_DATABASE=tezouB ainsi que ADMIN_EMAIL / ADMIN_PASSWORD dans .env
-php artisan migrate
-php artisan reverb:start
-php artisan serve
+# Renseignez DB_URL (Neon), JWT_SECRET, ADMIN_EMAIL et ADMIN_PASSWORD dans .env
+php artisan migrate --force
+php artisan db:seed --force
 ```
+
+Dès le déploiement sur Vercel, l'administrateur peut se connecter immédiatement via `/api/auth/login` avec `ADMIN_EMAIL` et `ADMIN_PASSWORD` (synchronisation automatique et hachage sécurisé en base `tezouB`).
