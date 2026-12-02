@@ -232,7 +232,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     <div className="flex items-center justify-between text-xs text-[#6B655D] mb-1">
                       <span className="font-medium text-[#181614]">{c.author_name}</span>
                       <span className="font-mono text-[11px]">
-                        {new Date(c.created_at + 'Z').toLocaleDateString('fr-FR')}
+                        {new Date(
+                          c.created_at.includes('T') || c.created_at.endsWith('Z')
+                            ? c.created_at
+                            : `${c.created_at}Z`
+                        ).toLocaleDateString('fr-FR')}
                       </span>
                     </div>
                     <p className="text-xs text-[#3E3932]">{c.content}</p>

@@ -129,6 +129,33 @@ export default function App() {
     }).catch(() => {});
   }, [visitorId]);
 
+  // Persistent session heartbeat in DB (works on both Vercel serverless and local)
+  useEffect(() => {
+    const sendHeartbeat = () => {
+      if (currentUser?.role === 'admin') return;
+      const pageLabel = activeProduct
+        ? `Article : ${activeProduct.name}`
+        : selectedCategory !== 'Tout'
+          ? `Catégorie : ${selectedCategory}`
+          : 'Boutique';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      fetch('/api/analytics/heartbeat', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          visitorId,
+          displayName: currentUser?.name || '',
+          currentPage: pageLabel,
+        }),
+      }).catch(() => {});
+    };
+
+    sendHeartbeat();
+    const timer = setInterval(sendHeartbeat, 25000);
+    return () => clearInterval(timer);
+  }, [visitorId, token, currentUser, activeProduct, selectedCategory]);
+
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
@@ -143,10 +170,11 @@ export default function App() {
     }
   }, [currentUser?.role, viewMode, fetchAdminData]);
 
-  // Real-time WebSocket connection
+  // Real-time WebSocket connection (with clean stop if unavailable on serverless like Vercel)
   useEffect(() => {
     let closed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let failedAttempts = 0;
 
     const connect = () => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -154,6 +182,7 @@ export default function App() {
       wsRef.current = ws;
 
       ws.onopen = () => {
+        failedAttempts = 0;
         setWsConnected(true);
         ws.send(
           JSON.stringify({
@@ -199,7 +228,8 @@ export default function App() {
 
       ws.onclose = () => {
         setWsConnected(false);
-        if (!closed) {
+        failedAttempts += 1;
+        if (!closed && failedAttempts < 3) {
           reconnectTimer = setTimeout(connect, 2500);
         }
       };
@@ -213,6 +243,23 @@ export default function App() {
       wsRef.current?.close();
     };
   }, [visitorId, token, currentUser, viewMode, fetchAdminData, fetchProducts]);
+
+  // Adaptive HTTP sync fallback when WebSockets are inactive (e.g., on Vercel serverless)
+  useEffect(() => {
+    if (wsConnected) return;
+    if (!chatOpen && !(currentUser?.role === 'admin' && viewMode === 'admin')) return;
+
+    const timer = setInterval(() => {
+      if (chatOpen) {
+        fetchClientThread();
+      }
+      if (currentUser?.role === 'admin' && viewMode === 'admin') {
+        fetchAdminData();
+      }
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [wsConnected, chatOpen, currentUser?.role, viewMode, fetchClientThread, fetchAdminData]);
 
   // Update active page presence when browsing products or switching views
   useEffect(() => {

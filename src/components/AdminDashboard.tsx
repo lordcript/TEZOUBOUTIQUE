@@ -126,6 +126,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [selectedThreadId, onIncomingThreadMessage]);
 
   useEffect(() => {
+    if (wsConnected || activeTab !== 'messages' || !selectedThreadId) return;
+    const timer = setInterval(async () => {
+      const msgs = await onSelectThreadMessages(selectedThreadId);
+      setThreadMessages(msgs);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [wsConnected, activeTab, selectedThreadId, onSelectThreadMessages]);
+
+  useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [threadMessages.length]);
 
@@ -375,10 +384,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="px-2 py-1 text-xs text-[#A39B8E] flex items-center gap-2">
             <span
               className={`inline-block w-2 h-2 rounded-full ${
-                wsConnected ? 'bg-[#22C55E]' : 'bg-[#D97706]'
+                wsConnected ? 'bg-[#22C55E]' : 'bg-[#9A7B4F]'
               }`}
             />
-            {wsConnected ? 'Temps réel actif' : 'Reconnexion...'}
+            {wsConnected ? 'Temps réel actif' : 'Synchronisation active'}
           </div>
           <button
             type="button"
@@ -753,7 +762,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           >
                             <span className="text-[11px] text-[#8C8479] mb-1 px-1">
                               {msg.sender_name} ·{' '}
-                              {new Date(msg.created_at + 'Z').toLocaleTimeString('fr-FR', {
+                              {new Date(
+                                msg.created_at.includes('T') || msg.created_at.endsWith('Z')
+                                  ? msg.created_at
+                                  : `${msg.created_at}Z`
+                              ).toLocaleTimeString('fr-FR', {
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}
@@ -899,7 +912,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               {rc.messages_count}
                             </td>
                             <td className="px-6 py-3 text-right font-mono tabular-nums text-xs text-[#6B655D]">
-                              {new Date(rc.created_at + 'Z').toLocaleDateString('fr-FR')}
+                              {new Date(
+                                rc.created_at.includes('T') || rc.created_at.endsWith('Z')
+                                  ? rc.created_at
+                                  : `${rc.created_at}Z`
+                              ).toLocaleDateString('fr-FR')}
                             </td>
                           </tr>
                         ))}
@@ -1144,7 +1161,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <p className="text-xs font-semibold text-[#181614]">
                         {c.author_name}{' '}
                         <span className="font-normal text-[#6B655D]">
-                          · {new Date(c.created_at + 'Z').toLocaleDateString('fr-FR')}
+                          ·{' '}
+                          {new Date(
+                            c.created_at.includes('T') || c.created_at.endsWith('Z')
+                              ? c.created_at
+                              : `${c.created_at}Z`
+                          ).toLocaleDateString('fr-FR')}
                         </span>
                       </p>
                       <p className="text-sm text-[#3E3932] mt-1">{c.content}</p>

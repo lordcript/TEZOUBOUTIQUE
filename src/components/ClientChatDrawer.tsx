@@ -82,10 +82,10 @@ export const ClientChatDrawer: React.FC<ClientChatDrawerProps> = ({
             <p className="text-xs text-[#C7BFA9] flex items-center gap-2 mt-0.5">
               <span
                 className={`inline-block w-2 h-2 rounded-full ${
-                  wsConnected ? 'bg-[#22C55E]' : 'bg-[#A39B8E]'
+                  wsConnected ? 'bg-[#22C55E]' : 'bg-[#9A7B4F]'
                 }`}
               />
-              {wsConnected ? 'Messagerie directe connectée' : 'Reconnexion en cours...'}
+              {wsConnected ? 'Messagerie directe connectée' : 'Messagerie synchronisée'}
             </p>
           </div>
           <button
