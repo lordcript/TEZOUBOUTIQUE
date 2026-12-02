@@ -1,0 +1,39 @@
+{
+  "name": "tezouboutique/laravel-app",
+  "type": "project",
+  "description": "TezoBoutique — Application e-commerce & console admin temps réel sous Laravel 11 avec JWT et base tezouB",
+  "keywords": ["laravel", "tezouboutique", "jwt", "ecommerce", "realtime"],
+  "license": "MIT",
+  "require": {
+    "php": "^8.2",
+    "laravel/framework": "^11.0",
+    "laravel/reverb": "^1.0",
+    "laravel/tinker": "^2.9",
+    "tymon/jwt-auth": "^2.1"
+  },
+  "require-dev": {
+    "fakerphp/faker": "^1.23",
+    "laravel/pint": "^1.13",
+    "mockery/mockery": "^1.6",
+    "phpunit/phpunit": "^11.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/",
+      "Database\\Factories\\": "database/factories/",
+      "Database\\Seeders\\": "database/seeders/"
+    }
+  },
+  "scripts": {
+    "post-autoload-dump": [
+      "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+      "@php artisan package:discover --ansi"
+    ],
+    "post-create-project-cmd": [
+      "@php artisan key:generate --ansi",
+      "@php artisan jwt:secret --force --ansi"
+    ]
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
